@@ -1,122 +1,76 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useState, useEffect } from "react";
+import Header from "./components/Header";
+import StatsRow from "./components/StatsRow";
+import PumpGrid from "./components/PumpGrid";
+import AlertsPanel from "./components/AlertsPanel";
+import SalesChart from "./components/SalesChart";
+import { getDashboardSummary, MOCK_DATA } from "./services/api";
 
-function App() {
-  const [count, setCount] = useState(0)
+export default function App() {
+  const [data, setData] = useState({ tanks: [], transactions: [], alerts: [] });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [isUsingMock, setIsUsingMock] = useState(false);
+
+  async function loadData() {
+    try {
+      const summary = await getDashboardSummary();
+      setData(summary);
+      setIsUsingMock(false);
+      setError("");
+    } catch (err) {
+      // If the Flask backend isn't running yet, fall back to sample data
+      setData(MOCK_DATA);
+      setIsUsingMock(true);
+      setError(`Could not reach backend (${err.message}). Showing sample data.`);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // Fetch immediately on load, then refresh every 10 seconds
+  useEffect(() => {
+    loadData();
+    const interval = setInterval(loadData, 10000);
+    return () => clearInterval(interval);
+  }, []);
+
+  // Derive summary stats directly from the fetched arrays
+  const totalSales = data.transactions
+    .filter((tx) => tx.status === "PAID")
+    .reduce((sum, tx) => sum + Number(tx.amount), 0);
+
+  const avgFuelLevel =
+    data.tanks.length > 0
+      ? data.tanks.reduce((sum, t) => sum + Number(t.level_percent), 0) / data.tanks.length
+      : 0;
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+    <div className="app-shell">
+      <Header stationName="Nairobi Smart Petrol Station" isUsingMock={isUsingMock} />
 
-      <div className="ticks"></div>
+      {error && <div className="info-banner">{error}</div>}
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+      {loading ? (
+        <div className="loading-box">Loading station telemetry...</div>
+      ) : (
+        <main className="dashboard-content">
+          <StatsRow
+            totalSales={totalSales}
+            activePumps={data.tanks.length}
+            avgFuelLevel={avgFuelLevel}
+            alertCount={data.alerts.length}
+          />
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+          <div className="main-grid">
+            <div className="left-column">
+              <PumpGrid tanks={data.tanks} />
+              <SalesChart transactions={data.transactions} />
+            </div>
+            <AlertsPanel alerts={data.alerts} />
+          </div>
+        </main>
+      )}
+    </div>
+  );
 }
-
-export default App
